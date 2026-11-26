@@ -1,5 +1,5 @@
-#ifndef CONCURRENT_LAB_BENCHMARK_HARNESS_HPP
-#define CONCURRENT_LAB_BENCHMARK_HARNESS_HPP
+#pragma once
+
 
 #include "harness/stats.hpp"
 #include "harness/thread_util.hpp"
@@ -227,5 +227,4 @@ std::vector<RunResult> run_benchmarks(const BenchmarkConfig& config,
                                      const std::vector<Workload>& workloads,
                                      const std::vector<MeasurementMode>& modes);
 void export_csv(const std::vector<RunResult>& results, const std::filesystem::path& prefix);
-} // namespace lab::harness
-#endif
+}

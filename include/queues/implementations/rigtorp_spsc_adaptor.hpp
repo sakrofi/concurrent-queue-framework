@@ -1,5 +1,5 @@
-#ifndef CONCURRENT_LAB_RIGTORP_SPSC_ADAPTOR_HPP
-#define CONCURRENT_LAB_RIGTORP_SPSC_ADAPTOR_HPP
+#pragma once
+
 
 #include <rigtorp/SPSCQueue.h>
 #include <cstddef>
@@ -38,4 +38,3 @@ private:
     rigtorp::SPSCQueue<T> queue_;
 };
 
-#endif // CONCURRENT_LAB_RIGTORP_SPSC_ADAPTOR_HPP

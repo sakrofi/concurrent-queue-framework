@@ -1,5 +1,5 @@
-#ifndef CONCURRENT_LAB_THREAD_UTIL_HPP
-#define CONCURRENT_LAB_THREAD_UTIL_HPP
+#pragma once
+
 
 #include "harness/workload_types.hpp"
 #include <thread>
@@ -17,8 +17,9 @@ namespace lab::harness {
 
 // Select from CPUs allowed to this process. Pinned policies require Linux.
 CpuPair select_cpus(CpuAffinityPolicy policy);
+
 // Called by main while this worker is waiting at the starting gate.
 void pin_thread(std::jthread& thread, int cpu);
+
 const char* affinity_name(CpuAffinityPolicy policy);
-} // namespace lab::harness
-#endif
+}

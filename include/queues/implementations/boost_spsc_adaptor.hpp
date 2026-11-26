@@ -1,15 +1,5 @@
-//
-// boost_spsc_adaptor.hpp
-// Adaptor to make Boost's SPSC queue satisfy the SpscQueue concept
-//
-// Why an adaptor?
-// - Boost's API differs from your SpscQueue interface
-// - You want to test different libraries with identical benchmark code
-// - Adaptors let you "wrap" third-party queues to match your interface
-//
+#pragma once
 
-#ifndef CONCURRENT_LAB_BOOST_SPSC_ADAPTOR_H
-#define CONCURRENT_LAB_BOOST_SPSC_ADAPTOR_H
 
 #include <boost/lockfree/spsc_queue.hpp>
 #include <cstddef>
@@ -45,5 +35,3 @@ private:
     // Capacity is chosen at construction and stays fixed during use.
     boost::lockfree::spsc_queue<T> queue_;
 };
-
-#endif // CONCURRENT_LAB_BOOST_SPSC_ADAPTOR_H

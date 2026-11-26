@@ -6,7 +6,6 @@
 #include <system_error>
 #include <vector>
 
-// C++ has no standard CPU-affinity API. These calls are Linux-specific.
 #ifdef __linux__
 #include <cerrno>
 #include <pthread.h>

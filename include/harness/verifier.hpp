@@ -1,10 +1,9 @@
-#ifndef CONCURRENT_LAB_VERIFIER_HPP
-#define CONCURRENT_LAB_VERIFIER_HPP
+#pragma once
+
 
 #include <cstdint>
 
 namespace lab::harness {
-// Expect 0, 1, 2, ... . Only the consumer needs this object, so no atomic synchronization is required.
 // The producer increments the sequence in each payload.
 // The consumer checks that the sequence is exactly what it expects.
 // Checking each value catches missing, duplicate and reordered items.
@@ -23,8 +22,7 @@ public:
         return valid_ && next_ == expected_count;
     }
 private:
-    std::uint64_t next_ = 0;
-    bool valid_ = true;
+    std::uint64_t next_{0};
+    bool valid_{true};
 };
-} // namespace lab::harness
-#endif
+}

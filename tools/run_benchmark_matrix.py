@@ -35,7 +35,7 @@ PROFILES = [
 ]
 
 def capture(*args):
-    """To Read optional context wont stop run"""
+    """To Read optional context"""
     try:
         result = subprocess.run(args, cwd=ROOT, text=True, capture_output=True)
         return result.stdout.strip() if result.returncode == 0 else None

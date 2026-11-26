@@ -1,9 +1,6 @@
-//
-// Created by samuel on 31/07/2026.
-//
 
-#ifndef CONCURRENT_LAB_SPSC_V1_H
-#define CONCURRENT_LAB_SPSC_V1_H
+#pragma once
+
 
 
 #include <vector>
@@ -11,35 +8,12 @@
 #include <utility>
 #include <limits>
 #include <stdexcept>
-
-
-
-
-
-#include <array>
 #include <atomic>
-#include <cstddef>
 #include <new> // hardware_destructuive_infrerence
-#include <type_traits>
-
-//**
-// a amodern c++ spsc quue type safe
-// should be size configurable
-
-
-// this is a naive approach to an atomic ring buffer
-// like other queues accepts contract and uses differ
-
-#include <cstdint>
-
-#include <atomic>
-
+#include <bit>
 
 template<typename T>
 class spsc_v1 {
-
-
-
 
 public:
 
@@ -85,9 +59,9 @@ public:
         // Only consumer will read in SPSC this will never change so relaxed
         const size_t read_idx = read_idx_.load(std::memory_order_relaxed);
 
-        if (read_idx_ == cached_write_idx_) {
+        if (read_idx == cached_write_idx_) {
             cached_write_idx_ = write_idx_.load(std::memory_order_acquire);
-            if (read_idx_ == cached_write_idx_) {
+            if (read_idx == cached_write_idx_) {
                 return false;
             }
         }
@@ -105,57 +79,52 @@ public:
 private:
 
     // The ring no longer needs power-of-two storage or a bit mask.
-    std::size_t next_idx(std::size_t idx) const {
+    size_t next_idx(size_t idx) const {
         return idx + 1;
     }
 
     // Check that adding the spare slot is representable before allocating.
-    static std::size_t storage_size(std::size_t req_slots) {
+    static size_t storage_size(size_t req_slots) {
         if (req_slots == 0) {
             throw std::invalid_argument("SPSC capacity must be positive");
         }
-        if (req_slots >= std::numeric_limits<std::size_t>::max()) {
+        if (req_slots >= std::numeric_limits<size_t>::max()) {
             throw std::length_error("SPSC capacity is too large");
         }
 
-        const std::size_t target = req_slots + 1;
+        const size_t target = req_slots + 1;
         
         // Cant exceed max power of 2
-        constexpr std::size_t max_power_of_two = std::numeric_limits<std::size_t>::max() / 2 + 1;
+        constexpr size_t max_power_of_two = std::numeric_limits<size_t>::max() / 2 + 1;
         if (target > max_power_of_two) {
             throw std::length_error("SPSC capacity exceeds maximum allowable power-of-two size");
         }
         return std::bit_ceil(target);
     }
 
-    
 
-#ifdef __cpp_lib_hardware_interference_size
-    static constexpr size_t cacheLineSize =
-        std::hardware_destructive_interference_size;
-#else
-    static constexpr size_t cacheLineSize =
-        64; // fallback to amd64 sizes
-#endif
+    static constexpr std::size_t cacheLineSize =
+    #if defined(__APPLE__) && defined(__aarch64__)
+        128;
+    #else
+            64; // 64 bytes on x86/x64 and typical 64-byte cache-line targets
+    #endif
 
-    const std::size_t requested_;
-    const std::size_t capacity_; // Storage slots, including the spare.
-    const std::size_t mask_;
+
+    const size_t requested_;
+    const size_t capacity_; // Storage slots, including the spare.
+    const size_t mask_;
     alignas(cacheLineSize) std::atomic<size_t> read_idx_{0}; // next slot to read
     alignas(cacheLineSize) std::atomic<size_t> write_idx_{0};  // next slot to write
-    alignas(cacheLineSize) std::size_t cached_read_idx_ {0};
-    alignas(cacheLineSize) std::size_t cached_write_idx_ {0};
+    alignas(cacheLineSize) size_t cached_read_idx_ {0};
+    alignas(cacheLineSize) size_t cached_write_idx_ {0};
 
     std::vector<T> buffer_;
 };
 
 
-//  5
-// producer
-// write
-// read
-// if read == write return
 
 
 
-#endif // CONCURRENT_LAB_SPSC_V1_H
+
+

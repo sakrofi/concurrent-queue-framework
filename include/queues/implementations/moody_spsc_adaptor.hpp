@@ -1,5 +1,5 @@
-#ifndef CONCURRENT_LAB_MOODY_SPSC_ADAPTOR_HPP
-#define CONCURRENT_LAB_MOODY_SPSC_ADAPTOR_HPP
+#pragma once
+
 
 #include <readerwriterqueue.h>
 #include <cstddef>
@@ -29,7 +29,5 @@ public:
 private:
     moodycamel::ReaderWriterQueue<T> queue_;
 };
-
-#endif // CONCURRENT_LAB_MOODY_SPSC_ADAPTOR_HPP
 
 
