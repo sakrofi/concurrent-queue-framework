@@ -4,23 +4,55 @@ A C++20 learning project exploring single-producer/single-consumer queues. I bui
 an atomic ring buffer and a harness to compare it with Boost, Rigtorp, and
 Moodycamel under continuous, slow-consumer, and bursty workloads.
 
-The custom queue uses a spare slot to distinguish full from empty and acquire/release
-ordering to publish items and release storage. Tests cover FIFO ordering, capacity,
+The custom queue uses logical read/write counters, power-of-two storage, and
+acquire/release ordering to publish items and release storage. Tests cover FIFO ordering, capacity,
 wraparound, and concurrent transfers. The harness verifies every measured transfer
 and measures throughput and p50/p99/p99.9 transfer latency across CPU placements.
 
 ## Results
 
-On a Ryzen 7 3700X, the custom queue reached a median **328 million transfers/s**
-under continuous traffic on separate cores (requested capacity 1,024). Rigtorp
-reached 318 million/s; with simulated consumer work, all four were around 7 million/s.
+On a Ryzen 7 3700X, the custom queue reached a median of **294 million transfers/s** under continuous traffic on separate physical cores with a requested capacity of 1,024, increasing to **317 million transfers/s** at a capacity of 16,384.
 
-![Continuous throughput on separate cores, capacity 1,024](benchmark-results/2026-10-21-ryzen-3700x/plots/baseline-throughput-cores-cap1024.png)
+Performance varied considerably with workload, queue capacity and CPU placement. Under simulated consumer work, all four implementations achieved approximately 7 million transfers/s on separate cores.
 
-[Results and full measurements →](benchmark-results/2026-10-21-ryzen-3700x/RESULTS.md)
+Larger queue capacities improved continuous throughput for the custom implementation but were also associated with substantially higher transfer latency in the separate latency measurements.
 
-These are measurements of the queues under this harness's retry policy and tested
-conditions. They illustrate how workload and placement affect the comparison.
+These results represent measurements under the harness's retry policy and tested conditions, rather than universal performance rankings. Requested capacities are consistent across implementations, although actual allocated capacities may differ.
+
+The charts below show the 2 December measurements with producer and consumer pinned
+to separate physical cores, at a requested capacity of 1,024. Bars show medians
+across five repetitions; error bars show observed min/max.
+
+![Continuous throughput pinned to separate cores, capacity 1,024](benchmark-results/2026-12-02-ryzen-3700x/plots/baseline-throughput-cores-cap1024.png)
+
+![Continuous p50, p99, and p99.9 latency pinned to separate cores, capacity 1,024](benchmark-results/2026-12-02-ryzen-3700x/plots/baseline-latency-cores-cap1024.png)
+
+Throughput and latency are measured in separate runs. Transfer latency includes
+waiting to enqueue and time in the queue.
+
+- **8 October:** Initial benchmark readings.
+- **21 October:** The queue now caches the opposite thread's index and uses bitmask indexing into power-of-two storage; the harness retry policy also changed.
+- **2 December:** Fixed a small build bug by declaring the harness helpers before the template that calls them, then reran the benchmarks.
+
+Custom continuous throughput pinned to separate cores, in **million transfers/second**:
+
+| Requested capacity | 8 October | 21 October | 2 December |
+|---|---:|---:|---:|
+| 64 | 75.7 | 82.1 | 83.7 |
+| 1,024 | 99.0 | 327.8 | 294.0 |
+| 16,384 | 108.2 | 305.7 | 316.7 |
+
+These snapshots compare complete runs rather than isolate individual optimisations;
+the latest build fix does not itself explain the performance differences.
+
+[Latest measurements and charts](benchmark-results/2026-12-02-ryzen-3700x/) ·
+[21 October results](benchmark-results/2026-10-21-ryzen-3700x/) ·
+[8 October measurements](benchmark-results/2026-10-08-ryzen-3700x/)
+
+The harness counts retries per worker across the whole run. After
+`clamp(capacity * 4, 32, 2048)` failed attempts, every subsequent failed attempt
+yields; the counter does not reset after a successful transfer. Requested capacity
+is shared across queues, but Moodycamel may reserve a larger actual capacity.
 
 ## Build and test
 

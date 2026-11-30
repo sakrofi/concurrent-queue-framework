@@ -31,7 +31,6 @@ std::uint64_t consumer_work(std::uint64_t state, std::size_t iterations) {
 }
 
 namespace {
-// A normal queue type parameter; no template-template parameter or mode dispatcher.
 template<lab::queues::SpscQueue Queue>
 void append_runs(std::vector<RunResult>& results, const char* name,
                  const BenchmarkConfig& config, const std::vector<Workload>& workloads,

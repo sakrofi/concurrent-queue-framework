@@ -4,6 +4,8 @@
 *.swp
 *.user
 .venv/
+__pycache__/
+*.pyc
 
 # Personal learning notes and working copies
 /.local-notes/

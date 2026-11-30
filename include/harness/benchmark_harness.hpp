@@ -49,24 +49,29 @@ struct RunResult {
     std::optional<LatencyStats> latency; // Empty for throughput-only runs.
 };
 
-void validate(const BenchmarkConfig& config, const Workload& workload);
-std::uint64_t consumer_work(std::uint64_t state, std::size_t iterations);
 
-// One worker writes its own result. The main thread reads it after join().
+// A worker will write its results
 struct WorkerResult {
     std::size_t transferred = 0;
     std::uint64_t retries = 0;
     Clock::time_point finished_at;
-    std::exception_ptr error; // An error exception is captured then thrown in main thread.
+    std::exception_ptr error; // To capture and throw in the main thread
 };
 
 
+
+// Non-dependent names must be declared before the template that calls them.
+// Defined in harness_runner.cpp.
+void validate(const BenchmarkConfig& config, const Workload& workload);
+std::uint64_t consumer_work(std::uint64_t state, std::size_t iterations);
 
 template<lab::queues::SpscQueue Queue>
 RunResult run_one_measurement(const std::string& name, const BenchmarkConfig& config,
                    const Workload& workload, MeasurementMode mode,
                    CpuPair cpus, std::size_t repetition) {
+
     static_assert(std::same_as<typename Queue::value_type, Payload>);
+
     validate(config, workload);
     if (mode != MeasurementMode::Throughput && mode != MeasurementMode::Latency) {
         throw std::invalid_argument("Unknown measurement mode");
@@ -76,22 +81,22 @@ RunResult run_one_measurement(const std::string& name, const BenchmarkConfig& co
     std::vector<double> samples;
     if (is_latency_measurement) samples.resize(config.items); // We Allocate before timing.
 
-    std::atomic<bool> stop{false}; // Main or a worker requests early exit on error or timeout.
-    std::atomic<int> finished{0}; // Workers increment; main polls. Timing uses worker finish timestamps.
-    std::latch ready(2); // Workers release once ready to confirm they have started. Main waits for both
-    std::latch go(1);    // Holds workers then main releases them to start timing.
+    std::atomic<bool> stop{false}; // Early exit
+    std::atomic<int> finished{0}; // Workers increment then main polls
+    std::latch ready(2);
+    std::latch go(1);    // Holds the workers then main releases them to start timing.
     WorkerResult produced, consumed;
-    std::uint64_t consumer_state = 1; // Integer-mixing state for ConsumerWork; stays 1 for other workloads.
-
+    std::uint64_t consumer_state = 1; // An integer used for consumer work
     std::size_t max_retries = get_adaptive_spin_limit(config.capacity);
 
-    // Both threads need the same start, exception handling, and finish signal.
-    // 'task' is the producer or consumer lambda below, copied into its thread.
+    std::jthread producer, consumer;
+
+    // Start, exception handling, stop signalling
     auto launch_worker = [&](auto worker_task, WorkerResult& worker_result) {
         return std::jthread([&, worker_task] {
             //in each worker
-            ready.count_down(); // tell main worker reached start gate
-            go.wait(); // wait for main to start timer
+            ready.count_down();
+            go.wait(); // Wait on main to start timing after both arrive
             try { worker_task(); }
             catch (...) {
                 worker_result.error = std::current_exception();
@@ -104,7 +109,6 @@ RunResult run_one_measurement(const std::string& name, const BenchmarkConfig& co
 
 
 
-    std::jthread producer, consumer;
     try {
         producer = launch_worker([&] {
             std::uint64_t retries = 0;
@@ -147,14 +151,11 @@ RunResult run_one_measurement(const std::string& name, const BenchmarkConfig& co
                     ++retries;
                     if (stop.load(std::memory_order_relaxed)) return;
 
-                    if (retries < max_retries) {
+                    if (retries <= max_retries) {
                         continue;
                     }
                     std::this_thread::yield();
                 }
-
-
-
                 if (is_latency_measurement) {
                     const auto now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
                         Clock::now().time_since_epoch()).count();
@@ -175,13 +176,12 @@ RunResult run_one_measurement(const std::string& name, const BenchmarkConfig& co
             consumed.retries = retries;
         }, consumed);
 
-        // in main
-        ready.wait(); // wait for both to announce they are ready to start.
-        // ensures cpu affinity is applied so they will be pinned before any queue operations.
+        // Main Thread
+        ready.wait();
         pin_thread(producer, cpus.producer);
         pin_thread(consumer, cpus.consumer);
     } catch (...) {
-        // jthread with catch joins on destruction, but we need to signal the other thread to exit early.
+        // Signal other thread to end early and throw the exception
         stop.store(true, std::memory_order_relaxed);
         go.count_down();
         throw;
@@ -191,9 +191,7 @@ RunResult run_one_measurement(const std::string& name, const BenchmarkConfig& co
     const auto deadline = begin + std::chrono::seconds(config.timeout_seconds);
     go.count_down(); // finally open gate so they can execute task()
 
-    // Main has no queue work so periodically checks for timeout and finished count.
-    // If a worker throws, it sets stop and exits.
-    // we sleep to not burn CPU while monitoring
+    // Main has no queue work so periodically checks for timeout and finished count to not burn CPU
     while (finished.load(std::memory_order_relaxed) != 2) {
         if (Clock::now() >= deadline) stop.store(true, std::memory_order_relaxed);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -201,15 +199,17 @@ RunResult run_one_measurement(const std::string& name, const BenchmarkConfig& co
     // Both workers have finished, either normally or early due to error or timeout.
     producer.join();
     consumer.join();
-    // scope is only left after function exits so we must join
-    // the threads before we can throw any exceptions they may have captured.
 
+    // throw the exception captured if needed
     if (produced.error) std::rethrow_exception(produced.error);
     if (consumed.error) std::rethrow_exception(consumed.error);
+
     const auto end = std::max(produced.finished_at, consumed.finished_at);
     if (produced.transferred != config.items || consumed.transferred != config.items || end > deadline) {
         throw std::runtime_error("Benchmark timed out before all items were transferred");
     }
+
+
     RunResult result{name, workload, config, mode, repetition, cpus};
     result.seconds = std::chrono::duration<double>(end - begin).count();
     result.items_per_second = throughput_stat(config.items, result.seconds);
@@ -219,8 +219,6 @@ RunResult run_one_measurement(const std::string& name, const BenchmarkConfig& co
     if (is_latency_measurement) result.latency = latency_stats(std::move(samples));
     return result;
 }
-
-
 
 
 std::vector<RunResult> run_benchmarks(const BenchmarkConfig& config,

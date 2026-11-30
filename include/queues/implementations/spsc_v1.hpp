@@ -18,7 +18,7 @@ class spsc_v1 {
 public:
 
 
-    // Exactly slots usable entries, plus one spare to distinguish full from empty.
+    // Exactly req_slots usable entries in rounded-up power-of-two storage.
     explicit spsc_v1(const size_t req_slots)
         :
             requested_(req_slots),
@@ -78,7 +78,7 @@ public:
 
 private:
 
-    // The ring no longer needs power-of-two storage or a bit mask.
+    // Advance the logical index; mask it only when accessing storage.
     size_t next_idx(size_t idx) const {
         return idx + 1;
     }
