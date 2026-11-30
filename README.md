@@ -24,14 +24,43 @@ conditions. They illustrate how workload and placement affect the comparison.
 
 ## Build and test
 
-Requires C++20, CMake 3.20+, Boost 1.70+ headers (`libboost-dev` on Debian/Ubuntu),
-and Git/network access for initial dependency downloads.
+Requires a C++20 compiler and standard library with `std::jthread` support,
+CMake 3.20+, Git, and internet access for the first
+configuration. On macOS, install the Xcode Command Line Tools (`xcode-select --install`)
+and install CMake and Git if needed.
+
+CMake downloads the project libraries into the build directory automatically;
+a system Boost installation is not required. Versions are defined in
+[`cmake/Dependencies.cmake`](cmake/Dependencies.cmake):
+
+| Library | Pinned version |
+| --- | --- |
+| Boost | 1.85.0 archive, verified with SHA-256 |
+| Rigtorp SPSCQueue | Commit `1053918dbd251fbff69b24ef27fa5d51c29ec2af` |
+| Moodycamel readerwriterqueue | Commit `6867b56452352acf077fccd5f6cc7e3a8cfde0fb` |
+| Catch2 | 3.5.2, pinned to its release commit |
+
+Thread support comes from the platform toolchain and is detected by CMake.
+Commit dependency declarations and pins, not downloaded sources or build outputs.
+To update a library, change its pin (and archive checksum, if applicable), then
+build and run the tests from a fresh build directory.
 
 ```sh
 cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
 cmake --build build-release -j 2
 ctest --test-dir build-release --output-on-failure
 ```
+
+If your Apple toolchain reports that `std::jthread` is missing, use a compiler
+and standard library that support it. For example, with Homebrew GCC 15 installed:
+
+```sh
+cmake -S . -B build-gcc -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++-15
+cmake --build build-gcc -j 2
+ctest --test-dir build-gcc --output-on-failure
+```
+
+Use a separate build directory when changing compilers.
 
 ## Run benchmarks
 
